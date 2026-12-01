@@ -1,0 +1,12 @@
+{
+  "folders": [
+    { "name": "llm", "path": "llm" },
+    { "name": "root", "path": "." }
+  ],
+  "settings": {
+    "files.exclude": {
+      "llm": true
+    },
+    "git.openRepositoryInParentFolders": "always"
+  }
+}
