@@ -1,0 +1,88 @@
+"""Train an MLP on the California housing dataset with the scalar autograd engine."""
+
+import argparse
+import math
+import random
+import time
+from pathlib import Path
+
+from foundations.activations import Identity, Tanh
+from foundations.data import Dataset, load_csv
+from foundations.losses import MeanSquaredError
+from foundations.nn import MLP
+from foundations.optim import SGD
+from foundations.preprocessing import standardize
+from foundations.trainer import Trainer
+
+DEFAULT_CSV = Path(__file__).resolve().parent.parent / "data" / "california_housing.csv"
+TARGET_COLUMN = "MedHouseVal"
+DOLLARS_PER_UNIT = 100_000  # the target is in units of $100,000
+
+
+def parse_hidden(text: str) -> list[int]:
+    """Parse a comma-separated list of hidden layer sizes, such as 8,8."""
+    sizes = [int(part) for part in text.split(",") if part.strip()]
+    if not sizes or any(size < 1 for size in sizes):
+        raise argparse.ArgumentTypeError("expected positive sizes such as 8,8")
+    return sizes
+
+
+def subsample(dataset: Dataset, max_rows: int, rng: random.Random) -> Dataset:
+    """Return a random sample of max_rows examples, or the whole dataset if 0 or larger."""
+    if max_rows <= 0 or max_rows >= len(dataset):
+        return dataset
+    indices = rng.sample(range(len(dataset)), max_rows)
+    return Dataset(
+        inputs=[dataset.inputs[i] for i in indices],
+        targets=[dataset.targets[i] for i in indices],
+    )
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Parse the command line."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--csv", type=Path, default=DEFAULT_CSV)
+    parser.add_argument("--hidden", type=parse_hidden, default=[8, 8])
+    parser.add_argument("--epochs", type=int, default=20)
+    parser.add_argument("--batch-size", type=int, default=32)
+    parser.add_argument("--learning-rate", type=float, default=0.05)
+    parser.add_argument("--train-fraction", type=float, default=0.8)
+    parser.add_argument(
+        "--max-rows",
+        type=int,
+        default=1000,
+        help="Train on a random sample of this many rows; 0 means all rows.",
+    )
+    parser.add_argument("--seed", type=int, default=0)
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Load, split and standardise the data, then train and report progress."""
+    args = parse_args(argv)
+    rng = random.Random(args.seed)
+    dataset = subsample(load_csv(args.csv, TARGET_COLUMN), args.max_rows, rng)
+    train, test = dataset.split(args.train_fraction, rng)
+    data = standardize(train, test)
+
+    model = MLP(len(data.train.inputs[0]), [*args.hidden, 1], rng, Tanh(), Identity())
+    trainer = Trainer(model, MeanSquaredError(), SGD(model.parameters(), args.learning_rate))
+    print(f"train={len(train)} test={len(test)} parameters={len(model.parameters())}")
+    print("baseline: always predicting the mean gives a loss of about 1.0")
+
+    for epoch in range(1, args.epochs + 1):
+        started = time.perf_counter()
+        train_loss = trainer.fit(data.train, epochs=1, batch_size=args.batch_size, rng=rng)[0]
+        test_loss = trainer.evaluate(data.test)
+        elapsed = time.perf_counter() - started
+        print(
+            f"epoch {epoch:3d}  train {train_loss:.4f}  test {test_loss:.4f}  {elapsed:.1f}s"
+        )
+
+    final_loss = trainer.evaluate(data.test)
+    rmse = math.sqrt(final_loss) * data.target_scaler.stds[0] * DOLLARS_PER_UNIT
+    print(f"test RMSE: about ${rmse:,.0f}")
+
+
+if __name__ == "__main__":
+    main()
