@@ -1,11 +1,15 @@
 {
   "folders": [
     { "name": "llm", "path": "llm" },
+	  { "name": "foundations", "path": "foundations" },
+    { "name": "modelkit", "path": "modelkit" },
     { "name": "root", "path": "." }
   ],
   "settings": {
     "files.exclude": {
-      "llm": true
+      "llm": true,
+	    "foundations": true,
+      "modelkit": true
     },
     "git.openRepositoryInParentFolders": "always"
   }
