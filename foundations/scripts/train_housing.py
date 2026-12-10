@@ -1,4 +1,16 @@
-"""Train an MLP on the California housing dataset with the scalar autograd engine."""
+"""Train an MLP on the California housing dataset with the scalar autograd engine.
+
+This puts the whole library together: load a CSV, split it, standardise it, build an
+MLP, and train it with SGD while printing the loss each epoch. It uses only the scalar
+`Value` engine, so it is slow (about a millisecond per row). That is why `--max-rows`
+defaults to 1000, and why the tensor version comes next.
+
+Losses are on the standardised scale, where always predicting the mean scores about
+1.0. The final line converts the test loss back into dollars.
+
+Example:
+    uv run python scripts/train_housing.py --max-rows 0 --epochs 10
+"""
 
 import argparse
 import math
@@ -14,13 +26,19 @@ from foundations.optim import SGD
 from foundations.preprocessing import standardize
 from foundations.trainer import Trainer
 
+# `__file__` is this script's path. Going up two levels (scripts/ then the project
+# root) and into `data/` finds the CSV written by `download_data.py`.
 DEFAULT_CSV = Path(__file__).resolve().parent.parent / "data" / "california_housing.csv"
 TARGET_COLUMN = "MedHouseVal"
 DOLLARS_PER_UNIT = 100_000  # the target is in units of $100,000
 
 
 def parse_hidden(text: str) -> list[int]:
-    """Parse a comma-separated list of hidden layer sizes, such as 8,8."""
+    """Parse a comma-separated list of hidden layer sizes, such as 8,8.
+
+    Python note: raising `argparse.ArgumentTypeError` from a `type=` function makes
+    argparse print a clean usage error instead of a stack trace.
+    """
     sizes = [int(part) for part in text.split(",") if part.strip()]
     if not sizes or any(size < 1 for size in sizes):
         raise argparse.ArgumentTypeError("expected positive sizes such as 8,8")
@@ -28,7 +46,12 @@ def parse_hidden(text: str) -> list[int]:
 
 
 def subsample(dataset: Dataset, max_rows: int, rng: random.Random) -> Dataset:
-    """Return a random sample of max_rows examples, or the whole dataset if 0 or larger."""
+    """Return a random sample of max_rows examples, or the whole dataset if 0 or larger.
+
+    The scalar engine is slow, so a small random sample keeps a run quick. `rng.sample`
+    picks distinct rows without repeats, and the shared generator makes the sample
+    repeatable from the seed.
+    """
     if max_rows <= 0 or max_rows >= len(dataset):
         return dataset
     indices = rng.sample(range(len(dataset)), max_rows)
@@ -58,7 +81,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None) -> None:
-    """Load, split and standardise the data, then train and report progress."""
+    """Load, split and standardise the data, then train and report progress.
+
+    One generator seeded from `--seed` drives the sampling, the split, the weight
+    initialisation and the shuffling, so a given seed reproduces a run exactly.
+    The hidden layers use `Tanh` and the output layer uses `Identity`, because this
+    is regression. The final layer size, `1`, is the single predicted price.
+    """
     args = parse_args(argv)
     rng = random.Random(args.seed)
     dataset = subsample(load_csv(args.csv, TARGET_COLUMN), args.max_rows, rng)
@@ -70,6 +99,8 @@ def main(argv: list[str] | None = None) -> None:
     print(f"train={len(train)} test={len(test)} parameters={len(model.parameters())}")
     print("baseline: always predicting the mean gives a loss of about 1.0")
 
+    # Calling `fit` for one epoch at a time lets us time each epoch and evaluate on
+    # the test set after it, so we can watch whether the test loss follows the train loss.
     for epoch in range(1, args.epochs + 1):
         started = time.perf_counter()
         train_loss = trainer.fit(data.train, epochs=1, batch_size=args.batch_size, rng=rng)[0]
@@ -79,6 +110,9 @@ def main(argv: list[str] | None = None) -> None:
             f"epoch {epoch:3d}  train {train_loss:.4f}  test {test_loss:.4f}  {elapsed:.1f}s"
         )
 
+    # The loss is a mean of squared errors on the standardised scale. The square root
+    # gives a typical error in standard deviations, and multiplying by the target's
+    # standard deviation and the unit size converts that back into dollars.
     final_loss = trainer.evaluate(data.test)
     rmse = math.sqrt(final_loss) * data.target_scaler.stds[0] * DOLLARS_PER_UNIT
     print(f"test RMSE: about ${rmse:,.0f}")

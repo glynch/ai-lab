@@ -1,4 +1,10 @@
-"""Download datasets into the untracked data directory and write them as CSV."""
+"""Download datasets into the untracked data directory and write them as CSV.
+
+The training scripts read plain CSV files, so the rest of the library never depends on
+scikit-learn. This script is the only place that uses it, and it is installed as the
+optional `data` dependency group. Each dataset has its own downloader class, so adding
+a dataset means adding one class and registering it.
+"""
 
 import argparse
 import csv
@@ -27,6 +33,11 @@ class CaliforniaHousing(DatasetDownloader):
     name = "california_housing"
 
     def download(self, data_dir: Path) -> Path:
+        """Write the dataset as `california_housing.csv` and return its path.
+
+        The CSV has one column per feature followed by the target, `MedHouseVal`. If the
+        file already exists it is returned untouched, so repeated runs do nothing.
+        """
         csv_path = data_dir / f"{self.name}.csv"
         if csv_path.exists():
             return csv_path
@@ -35,6 +46,8 @@ class CaliforniaHousing(DatasetDownloader):
             data_home=str(data_dir / "raw"),
             download_if_missing=True,
         )
+        # A `Bunch` is scikit-learn's dictionary-like result object. The check narrows
+        # the type for mypy and fails clearly if the library ever returns something else.
         if not isinstance(bunch, Bunch):
             raise TypeError(f"Expected a Bunch from scikit-learn, got {type(bunch).__name__}")
         with csv_path.open("w", newline="", encoding="utf-8") as stream:
@@ -45,13 +58,20 @@ class CaliforniaHousing(DatasetDownloader):
         return csv_path
 
 
+# Registry of available datasets, keyed by name. The dict comprehension builds it from
+# the downloader objects, so each class's `name` is written only once.
 DOWNLOADERS: dict[str, DatasetDownloader] = {
     downloader.name: downloader for downloader in (CaliforniaHousing(),)
 }
 
 
 def select_downloaders(requested: list[str] | None) -> list[DatasetDownloader]:
-    """Return the requested downloaders, or all of them if none were named."""
+    """Return the requested downloaders, or all of them if none were named.
+
+    Each `--dataset` value may itself be comma-separated, so the names are flattened
+    into one list first. `SystemExit` with a message stops the program with that text
+    and a non-zero exit code, which is the usual way for a script to report bad input.
+    """
     if not requested:
         return list(DOWNLOADERS.values())
     names = [part.strip() for value in requested for part in value.split(",") if part.strip()]
@@ -62,7 +82,11 @@ def select_downloaders(requested: list[str] | None) -> list[DatasetDownloader]:
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    """Parse the command line."""
+    """Parse the command line.
+
+    `action="append"` collects each repeated `--dataset` into a list, which is why
+    `select_downloaders` accepts a list of strings.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--datasets",
