@@ -1,3 +1,5 @@
+"""Tests for reading a Hugging Face config.json into a ModelConfig."""
+
 from typing import Any
 
 from modelkit.config import ModelConfig
@@ -23,6 +25,13 @@ def plain() -> dict[str, Any]:
     }
 
 
+def local_window() -> dict[str, Any]:
+    config = plain()
+    config["sliding_window_size"] = 4096
+    config["local_layer_ids"] = [0, 1, 3]
+    return config
+
+
 def test_reads_the_basic_settings() -> None:
     config = hf_config(plain())
 
@@ -30,7 +39,6 @@ def test_reads_the_basic_settings() -> None:
     assert config.context_length == 32768
     assert config.embedding_length == 896
     assert config.attention_heads == (14, 14, 14, 14)
-    assert config.quantization == "bfloat16"
 
 
 def test_head_dim_is_derived_from_hidden_size_and_heads_when_not_stated() -> None:
@@ -89,6 +97,62 @@ def test_a_window_the_config_says_is_unused_is_ignored() -> None:
     config["use_sliding_window"] = False
 
     assert hf_config(config).layers == (FullAttention(2, 64),) * 4
+
+
+def test_local_layer_ids_mark_exactly_the_listed_layers_as_sliding() -> None:
+    assert hf_config(local_window()).layers == (
+        SlidingAttention(2, 64, 4096),
+        SlidingAttention(2, 64, 4096),
+        FullAttention(2, 64),
+        SlidingAttention(2, 64, 4096),
+    )
+
+
+def test_sliding_layers_use_their_own_swa_sizes_when_the_config_gives_them() -> None:
+    config = local_window()
+    config["swa_num_key_value_heads"] = 1
+    config["swa_head_dim"] = 32
+
+    assert hf_config(config).layers == (
+        SlidingAttention(1, 32, 4096),
+        SlidingAttention(1, 32, 4096),
+        FullAttention(2, 64),
+        SlidingAttention(1, 32, 4096),
+    )
+
+
+def test_local_layer_ids_without_a_window_size_leave_every_layer_full() -> None:
+    config = plain()
+    config["local_layer_ids"] = [0, 1]
+
+    assert hf_config(config).layers == (FullAttention(2, 64),) * 4
+
+
+def test_local_layer_ids_that_are_not_integers_are_ignored() -> None:
+    config = plain()
+    config["sliding_window_size"] = 4096
+    config["local_layer_ids"] = ["a", "b"]
+
+    assert hf_config(config).layers == (FullAttention(2, 64),) * 4
+
+
+def test_a_local_window_as_large_as_the_context_is_ignored() -> None:
+    config = local_window()
+    config["sliding_window_size"] = 32768
+
+    assert hf_config(config).layers == (FullAttention(2, 64),) * 4
+
+
+def test_a_local_layer_id_on_a_non_attention_layer_is_ignored() -> None:
+    config = local_window()
+    config["layer_types"] = ["linear_attention"] * 3 + ["full_attention"]
+
+    assert hf_config(config).layers == (
+        FixedStateLayer("linear attention"),
+        FixedStateLayer("linear attention"),
+        FixedStateLayer("linear attention"),
+        SlidingAttention(2, 64, 4096),
+    )
 
 
 def test_layer_types_separate_full_and_linear_attention() -> None:
@@ -173,15 +237,14 @@ def test_per_layer_quantization_overrides_are_ignored() -> None:
     assert hf_config(config).quantization == "4-bit affine, group 64"
 
 
-def test_without_quantization_the_stored_dtype_is_reported() -> None:
+def test_a_stored_dtype_is_not_reported_as_a_quantization() -> None:
     config = plain()
-    del config["torch_dtype"]
     config["dtype"] = "float16"
 
-    assert hf_config(config).quantization == "float16"
+    assert hf_config(config).quantization is None
 
 
-def test_without_quantization_or_dtype_the_value_is_none() -> None:
+def test_without_a_quantization_block_the_value_is_none() -> None:
     config = plain()
     del config["torch_dtype"]
 

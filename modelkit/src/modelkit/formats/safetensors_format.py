@@ -14,6 +14,15 @@ LENGTH_BYTES = 8
 MAX_HEADER_BYTES = 100 * 1024 * 1024  # sanity limit; real headers are far smaller
 METADATA_KEY = "__metadata__"
 CONFIG_FILE = "config.json"
+OFFSET_COUNT = 2  # data_offsets is [start, end]
+
+
+def _size(entry: dict[str, Any]) -> int | None:
+    """The tensor's byte size from its data_offsets, or None if they are missing."""
+    offsets = entry.get("data_offsets")
+    if isinstance(offsets, list) and len(offsets) == OFFSET_COUNT:
+        return int(offsets[1]) - int(offsets[0])
+    return None
 
 
 class SafetensorsReader(FormatReader):
@@ -38,7 +47,7 @@ class SafetensorsReader(FormatReader):
         for name, entry in self._header(path).items():
             if name == METADATA_KEY:
                 continue
-            yield TensorInfo(name, tuple(entry["shape"]), entry["dtype"])
+            yield TensorInfo(name, tuple(entry["shape"]), entry["dtype"], _size(entry))
 
     def metadata(self, path: Path) -> dict[str, MetadataValue]:
         extra: dict[str, MetadataValue] = self._header(path).get(METADATA_KEY, {})

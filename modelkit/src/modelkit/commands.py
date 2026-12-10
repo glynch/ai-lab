@@ -8,6 +8,7 @@ from modelkit.model import Model
 
 PREVIEW_CHARS = 70
 PREVIEW_ITEMS = 3
+GIGABYTE = 1e9
 
 
 def preview(value: MetadataValue) -> str:
@@ -41,19 +42,35 @@ class Show(Command):
 
 
 class CountParams(Command):
-    """Prints the total parameter count and how many parameters each dtype holds."""
+    """Prints the parameter count, the bytes used and the bits per weight, by dtype."""
 
     def run(self, model: Model, out: TextIO) -> None:
-        by_dtype: Counter[str] = Counter()
+        elements: Counter[str] = Counter()
+        sizes: Counter[str] = Counter()
+        unknown_size: set[str] = set()
         tensor_count = 0
         for tensor in model.logical_tensors():
             tensor_count += 1
-            by_dtype[tensor.dtype] += tensor.element_count
-        total = sum(by_dtype.values())
+            elements[tensor.dtype] += tensor.element_count
+            if tensor.byte_size is None:
+                unknown_size.add(tensor.dtype)
+            else:
+                sizes[tensor.dtype] += tensor.byte_size
+        total = sum(elements.values())
         out.write(f"{tensor_count:,} tensors\n")
         out.write(f"{total:,} parameters ({total / 1e6:,.2f}M)\n")
-        for dtype, count in by_dtype.most_common():
-            out.write(f"  {dtype:<8} {count:>16,}  {count / total:6.1%}\n")
+        if not unknown_size:
+            total_bytes = sum(sizes.values())
+            out.write(f"{total_bytes:,} bytes ({total_bytes / GIGABYTE:.3f} GB), ")
+            out.write(f"{total_bytes * 8 / total:.2f} bits per weight on average\n")
+        out.write(f"  {'dtype':<8} {'parameters':>16} {'share':>7} {'bytes':>16} {'bits/weight':>12}\n")
+        for dtype, count in elements.most_common():
+            if dtype in unknown_size:
+                size_text, bits_text = f"{'unknown':>16}", f"{'':>12}"
+            else:
+                size_text = f"{sizes[dtype]:>16,}"
+                bits_text = f"{sizes[dtype] * 8 / count:>12.2f}"
+            out.write(f"  {dtype:<8} {count:>16,} {count / total:7.1%} {size_text} {bits_text}\n")
         if model.is_packed():
             out.write("quantised weights are counted at their logical size, not as stored\n")
 

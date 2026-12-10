@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from math import prod
 
 
@@ -9,6 +9,8 @@ class TensorInfo:
     name: str
     shape: tuple[int, ...]
     dtype: str
+    byte_size: int | None = field(default=None, compare=False)
+    """Bytes the tensor occupies in the file, or None if unknown. Ignored when comparing."""
 
     @property
     def element_count(self) -> int:

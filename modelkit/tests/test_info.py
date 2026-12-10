@@ -1,9 +1,11 @@
+"""Tests for the info command's report."""
+
 import io
 from collections.abc import Iterator
 
 from modelkit.config import ModelConfig
 from modelkit.formats.gguf_parse import MetadataValue
-from modelkit.info import Info
+from modelkit.info import LABEL_WIDTH, Info
 from modelkit.layers import (
     FixedStateLayer,
     FullAttention,
@@ -55,6 +57,33 @@ def test_info_reports_the_main_settings() -> None:
     assert "1.00M (all files)" in text
     assert "Q4_K_M" in text
     assert "16,384" in text
+
+
+def test_info_reports_the_share_of_parameters_in_each_weight_type() -> None:
+    tensors = [TensorInfo("a", (900,), "4-bit"), TensorInfo("b", (100,), "BF16")]
+    text = run_info(plain_config(), tensors)
+
+    assert f"  {'weight types':<{LABEL_WIDTH}}4-bit 90.0%, BF16 10.0%" in text
+
+
+def test_info_leaves_out_weight_types_with_a_negligible_share() -> None:
+    tensors = [TensorInfo("a", (100_000,), "4-bit"), TensorInfo("b", (10,), "F32")]
+    text = run_info(plain_config(), tensors)
+
+    assert "4-bit 100.0%" in text
+    assert "F32" not in text
+
+
+def test_info_says_the_weight_types_are_unknown_when_there_are_no_tensors() -> None:
+    text = run_info(plain_config())
+
+    assert f"  {'weight types':<{LABEL_WIDTH}}unknown" in text
+
+
+def test_info_leaves_out_the_quantization_line_when_the_config_states_none() -> None:
+    config = ModelConfig(architecture="demo", context_length=8192)
+
+    assert "quantization" not in run_info(config, [TensorInfo("a", (10,), "BF16")])
 
 
 def test_info_counts_the_layers_of_each_type() -> None:

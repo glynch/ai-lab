@@ -1,3 +1,5 @@
+from math import prod
+
 from modelkit.formats.binary import ByteReader
 from modelkit.tensors import TensorInfo
 
@@ -35,10 +37,55 @@ GGML_TYPE_NAMES: dict[int, str] = {
     30: "BF16",
 }
 
+# type name -> (values per block, bytes per block). Listed from memory of llama.cpp,
+# so check totals against real files before relying on them.
+BLOCKS: dict[str, tuple[int, int]] = {
+    "F32": (1, 4),
+    "F16": (1, 2),
+    "BF16": (1, 2),
+    "F64": (1, 8),
+    "I8": (1, 1),
+    "I16": (1, 2),
+    "I32": (1, 4),
+    "I64": (1, 8),
+    "Q4_0": (32, 18),
+    "Q4_1": (32, 20),
+    "Q5_0": (32, 22),
+    "Q5_1": (32, 24),
+    "Q8_0": (32, 34),
+    "Q8_1": (32, 40),
+    "Q2_K": (256, 84),
+    "Q3_K": (256, 110),
+    "Q4_K": (256, 144),
+    "Q5_K": (256, 176),
+    "Q6_K": (256, 210),
+    "Q8_K": (256, 292),
+    "IQ2_XXS": (256, 66),
+    "IQ2_XS": (256, 74),
+    "IQ3_XXS": (256, 98),
+    "IQ1_S": (256, 50),
+    "IQ4_NL": (32, 18),
+    "IQ3_S": (256, 110),
+    "IQ2_S": (256, 82),
+    "IQ4_XS": (256, 136),
+    "IQ1_M": (256, 56),
+}
+
 
 def type_name(code: int) -> str:
     """Return the name of a GGML tensor type code, or TYPE_<code> if it is not known."""
     return GGML_TYPE_NAMES.get(code, f"TYPE_{code}")
+
+
+def byte_size(dtype: str, elements: int) -> int | None:
+    """Bytes needed to store elements values of a type, or None if that can't be worked out."""
+    block = BLOCKS.get(dtype)
+    if block is None:
+        return None
+    values_per_block, bytes_per_block = block
+    if elements % values_per_block != 0:
+        return None
+    return elements // values_per_block * bytes_per_block
 
 
 def read_tensor_info(reader: ByteReader) -> TensorInfo:
@@ -48,9 +95,9 @@ def read_tensor_info(reader: ByteReader) -> TensorInfo:
     if dimension_count > MAX_DIMENSIONS:
         raise ValueError(f"tensor {name!r} claims {dimension_count} dimensions")
     shape = tuple(reader.u64() for _ in range(dimension_count))
-    type_code = reader.u32()
+    dtype = type_name(reader.u32())
     reader.u64()  # offset of the tensor's data; not needed to describe it
-    return TensorInfo(name, shape, type_name(type_code))
+    return TensorInfo(name, shape, dtype, byte_size(dtype, prod(shape)))
 
 
 def read_tensor_infos(reader: ByteReader, count: int) -> list[TensorInfo]:

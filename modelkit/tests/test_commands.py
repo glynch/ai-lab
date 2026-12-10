@@ -105,6 +105,30 @@ def test_count_params_adds_no_note_for_an_unpacked_model() -> None:
     assert "logical size" not in out.getvalue()
 
 
+def test_count_params_reports_bytes_and_bits_per_weight_when_sizes_are_known() -> None:
+    tensors = [
+        TensorInfo("a", (1024,), "F16", 2048),
+        TensorInfo("b", (256,), "Q4_K", 144),
+    ]
+    out = io.StringIO()
+    CountParams().run(FakeModel(tensors), out)
+    text = out.getvalue()
+
+    assert "2,192 bytes" in text
+    assert "bits per weight on average" in text
+    assert "16.00" in text
+    assert "4.50" in text
+
+
+def test_count_params_says_unknown_for_a_dtype_without_byte_sizes() -> None:
+    out = io.StringIO()
+    CountParams().run(FakeModel(TENSORS), out)
+    text = out.getvalue()
+
+    assert "unknown" in text
+    assert "bytes (" not in text
+
+
 def test_meta_prints_a_section_per_file() -> None:
     model = FakeModel(
         metadata={

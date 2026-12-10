@@ -1,3 +1,6 @@
+"""The info command: a summary of a model's settings, size and KV cache cost."""
+
+from collections import Counter
 from typing import TextIO
 
 from modelkit.commands import Command
@@ -9,9 +12,11 @@ MIB = 1024**2
 GIB = 1024**3
 CONTEXTS = (8192, 131072)
 LABEL_WIDTH = 24
+MIN_SHARE = 0.001  # weight types holding less than this fraction of the parameters are left out
 
 
 def _size(byte_count: int) -> str:
+    """Format a byte count as MiB or GiB."""
     if byte_count >= GIB:
         return f"{byte_count / GIB:.2f} GiB"
     return f"{byte_count / MIB:.1f} MiB"
@@ -26,12 +31,14 @@ def _spread(values: tuple[int, ...] | None) -> str:
 
 
 def _value(value: int | str | None) -> str:
+    """Format a setting, with thousands separators for numbers and 'unknown' for None."""
     if value is None:
         return "unknown"
     return f"{value:,}" if isinstance(value, int) else value
 
 
 def _field(out: TextIO, label: str, value: str) -> None:
+    """Write one indented label and value line."""
     out.write(f"  {label:<{LABEL_WIDTH}}{value}\n")
 
 
@@ -43,7 +50,28 @@ def _count_labels(layers: tuple[Layer, ...]) -> dict[str, int]:
     return counts
 
 
+def _parameters_by_dtype(model: Model) -> Counter[str]:
+    """Count the parameters of each dtype, with quantised weights at their logical size."""
+    counts: Counter[str] = Counter()
+    for tensor in model.logical_tensors():
+        counts[tensor.dtype] += tensor.element_count
+    return counts
+
+
+def _weight_types(counts: Counter[str]) -> str:
+    """Describe the share of parameters held in each dtype, largest first.
+
+    Dtypes holding a negligible share, such as a few small norm tensors, are left out.
+    """
+    total = sum(counts.values())
+    if total == 0:
+        return "unknown"
+    shares = [(dtype, count / total) for dtype, count in counts.most_common()]
+    return ", ".join(f"{dtype} {share:.1%}" for dtype, share in shares if share >= MIN_SHARE)
+
+
 def _write_notes(out: TextIO, estimate: KvCacheEstimate) -> None:
+    """Write what the KV cache estimate leaves out or counts specially."""
     if estimate.sliding_layers:
         out.write("  sliding-window layers counted at their window size\n")
     if estimate.fixed_state_layers:
@@ -56,15 +84,20 @@ class Info(Command):
     """Prints a summary of the model's settings, size and KV cache cost."""
 
     def run(self, model: Model, out: TextIO) -> None:
+        """Write the summary for model to out."""
         config = model.config()
         if config.architecture is None:
             out.write(f"{model.name}: no architecture settings found in the model's files\n")
             return
-        total = sum(tensor.element_count for tensor in model.logical_tensors())
+        counts = _parameters_by_dtype(model)
+        total = sum(counts.values())
+
         out.write(f"Model {model.name}\n")
         _field(out, "architecture", config.architecture)
         _field(out, "parameters", f"{total / 1e6:,.2f}M (all files)")
-        _field(out, "quantization", _value(config.quantization))
+        _field(out, "weight types", _weight_types(counts))
+        if config.quantization is not None:
+            _field(out, "quantization", config.quantization)
         _field(out, "context length", _value(config.context_length))
         _field(out, "embedding length", _value(config.embedding_length))
 

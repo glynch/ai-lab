@@ -10,6 +10,8 @@ class ModelRef:
 
     name: str
     files: tuple[Path, ...]
+    config_files: tuple[Path, ...] = ()
+    """JSON files that describe the model, when they don't sit beside the weights."""
 
 
 class ModelNotFoundError(LookupError):
