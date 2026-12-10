@@ -35,10 +35,13 @@ GGML_TYPE_NAMES: dict[int, str] = {
     28: "F64",
     29: "IQ1_M",
     30: "BF16",
+    39: "MXFP4",
 }
 
 # type name -> (values per block, bytes per block). Listed from memory of llama.cpp,
-# so check totals against real files before relying on them.
+# so check totals against real files before relying on them. MXFP4 (16 bytes of packed
+# 4-bit values plus a 1-byte shared exponent) was checked against gpt-oss:20b: the
+# summed tensor bytes came within 0.1% of the file size.
 BLOCKS: dict[str, tuple[int, int]] = {
     "F32": (1, 4),
     "F16": (1, 2),
@@ -69,6 +72,7 @@ BLOCKS: dict[str, tuple[int, int]] = {
     "IQ2_S": (256, 82),
     "IQ4_XS": (256, 136),
     "IQ1_M": (256, 56),
+    "MXFP4": (32, 17),
 }
 
 

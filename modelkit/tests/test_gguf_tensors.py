@@ -35,6 +35,16 @@ def test_read_tensor_info_names_quantised_and_bf16_types() -> None:
     assert [info.dtype for info in read_tensor_infos(reader, 2)] == ["Q4_K", "BF16"]
 
 
+def test_type_code_39_is_mxfp4() -> None:
+    assert type_name(39) == "MXFP4"
+
+
+def test_mxfp4_takes_17_bytes_per_block_of_32_values() -> None:
+    reader = reader_for(tensor_bytes("blk.0.ffn_down_exps.weight", [64], 39))
+
+    assert read_tensor_info(reader).byte_size == 34
+
+
 def test_an_unknown_type_code_is_reported_by_number() -> None:
     assert type_name(99) == "TYPE_99"
 
