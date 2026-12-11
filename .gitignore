@@ -7,6 +7,5 @@ __pycache__/
 .DS_Store
 *.safetensors
 *.gguf
-foundations/data/
 datafetch/data/
 .env
