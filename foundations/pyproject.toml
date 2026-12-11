@@ -1,7 +1,7 @@
 [project]
 name = "foundations"
 version = "0.1.0"
-description = "Add your description here"
+description = "A scalar autograd engine and a small neural network library in plain Python, with no dependencies."
 readme = "README.md"
 authors = [
     { name = "Graham Lynch", email = "3793160+glynch@users.noreply.github.com" }
