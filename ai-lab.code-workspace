@@ -4,6 +4,7 @@
 	  { "name": "foundations", "path": "foundations" },
     { "name": "modelkit", "path": "modelkit" },
     { "name": "tensors", "path": "tensors" },
+    { "name": "datafetch", "path": "datafetch" },
     { "name": "root", "path": "." }
   ],
   "settings": {
@@ -11,7 +12,8 @@
       "llm": true,
 	    "foundations": true,
       "tensors": true,
-      "modelkit": true
+      "modelkit": true,
+      "datafetch": true
     },
     "git.openRepositoryInParentFolders": "always",
     "files.associations": {

@@ -8,3 +8,5 @@ __pycache__/
 *.safetensors
 *.gguf
 foundations/data/
+datafetch/data/
+.env
