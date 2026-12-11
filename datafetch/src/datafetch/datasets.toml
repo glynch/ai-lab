@@ -1,5 +1,9 @@
 # Known datasets. Each table is a dataset name. `provider` picks the class in
-# providers.py that fetches it, and every other key is passed to that provider.
+# providers.py that fetches it, and every other key is passed to that provider,
+# except these two optional ones:
+#
+# description = one line saying what the data is, shown by --list
+# target      = the name of the column to predict, for tabular datasets
 #
 # provider = "sklearn":      loader  = name of a loader in SKLEARN_LOADERS
 # provider = "huggingface":  repo_id = the dataset's repo id, such as "org/name"
@@ -8,3 +12,5 @@
 [california_housing]
 provider = "sklearn"
 loader = "fetch_california_housing"
+description = "Median house value from 1990 census block groups, with 8 numeric features."
+target = "MedHouseVal"

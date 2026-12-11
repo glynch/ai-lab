@@ -24,20 +24,23 @@ List the datasets it knows about:
 uv run datafetch --list
 ```
 
-Download one:
+Download one, or several:
 
 ```bash
 uv run datafetch california_housing
+uv run datafetch name_one name_two
 ```
 
 Each dataset goes in its own folder, `data/<name>/`. Running the command again
-for a dataset that is already there does no harm. The command prints the number
-of files in the folder when it finishes.
+for a dataset that is already there does no harm. It prints the path of each
+dataset's main file, such as the CSV, or its folder when there are many files,
+plus the target column when the spec gives one. Every name is checked before
+anything is downloaded, so a typo does not leave the earlier datasets half done.
 
 | Option | Meaning |
 | --- | --- |
-| `name` | The dataset to download. Required unless you use `--list` |
-| `--list` | List the known datasets and exit |
+| `names` | One or more datasets to download. Required unless you use `--list` |
+| `--list` | List the known datasets, with their descriptions, and exit |
 | `--data-dir DIR` | Where datasets are stored. Default: `data/` in this project |
 | `--specs FILE` | A different specs file. Default: the one inside the package |
 
@@ -54,12 +57,18 @@ depend on the provider:
 | `huggingface` | `repo_id` | Downloads the whole dataset repo as it is, such as `org/name` |
 | `kaggle` | `dataset` | Downloads and unzips `owner/slug` |
 
+Two optional keys work for any provider: `description` (one line, shown by
+`--list`) and `target` (the column to predict, for tabular data). Nothing checks
+`target` against the downloaded file. It records the fact in one place.
+
 Today the file holds one dataset:
 
 ```toml
 [california_housing]
 provider = "sklearn"
 loader = "fetch_california_housing"
+description = "Median house value from 1990 census block groups, with 8 numeric features."
+target = "MedHouseVal"
 ```
 
 ### Adding a dataset
@@ -134,6 +143,4 @@ with a fake, so they check our code and not the services.
   services yet. Only the scikit-learn provider has downloaded real data.
 - There is no `--verbose` option. The Kaggle library can show download progress,
   but the other two sources need different handling, so it is left as a TODO.
-- The message after a download reports only a file count, not whether anything
-  was fetched or how long it took.
-  
+- The message does not say whether anything was fetched or how long it took.

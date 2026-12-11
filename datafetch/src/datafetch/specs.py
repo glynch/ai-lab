@@ -10,6 +10,10 @@ from pathlib import Path
 
 DEFAULT_SPECS_PATH = Path(__file__).with_name("datasets.toml")
 
+# Keys in a dataset's table that belong to datafetch itself. Everything else is passed
+# to the provider as an option.
+RESERVED_KEYS = {"provider", "description", "target"}
+
 
 @dataclass(frozen=True)
 class DatasetSpec:
@@ -19,11 +23,16 @@ class DatasetSpec:
         name: The dataset's name, which is also the name of its folder under `data/`.
         provider: The key of the provider class that fetches it, such as "kaggle".
         options: Every other key from the dataset's TOML table, such as `repo_id`.
+        description: One line saying what the data is. Empty if the spec gives none.
+        target: The column to predict, for a tabular dataset. It is recorded here so the
+            fact lives in one place, but nothing checks it against the downloaded file.
     """
 
     name: str
     provider: str
     options: dict[str, str]
+    description: str = ""
+    target: str | None = None
 
     def require(self, key: str) -> str:
         """Return the option called key, or raise a clear error if the spec lacks it."""
@@ -47,8 +56,15 @@ def load_specs(path: Path) -> dict[str, DatasetSpec]:
         provider = table.get("provider") if isinstance(table, dict) else None
         if not isinstance(provider, str):
             raise ValueError(f"dataset {name!r} in {path} needs a 'provider' entry")
-        options = {key: str(value) for key, value in table.items() if key != "provider"}
-        specs[name] = DatasetSpec(name, provider, options)
+        options = {key: str(value) for key, value in table.items() if key not in RESERVED_KEYS}
+        target = table.get("target")
+        specs[name] = DatasetSpec(
+            name,
+            provider,
+            options,
+            description=str(table.get("description", "")),
+            target=None if target is None else str(target),
+        )
     return specs
 
 

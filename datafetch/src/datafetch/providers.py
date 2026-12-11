@@ -26,9 +26,11 @@ class Provider(ABC):
     """
 
     @abstractmethod
-    def download(self, spec: DatasetSpec, target: Path) -> None:
-        """Leave the dataset's files in target, which already exists.
+    def download(self, spec: DatasetSpec, target: Path) -> Path:
+        """Leave the dataset's files in target, which already exists, and return a path.
 
+        The path is the dataset's main file when it has one, such as the CSV of a
+        tabular dataset, and target itself when the dataset is a folder of many files.
         Calling it again for a dataset that is already there should do no harm.
         """
 
@@ -70,13 +72,13 @@ SKLEARN_LOADERS: dict[str, Callable[[Path, str], Path]] = {
 class SklearnProvider(Provider):
     """Datasets bundled with or downloaded by scikit-learn, written as CSV."""
 
-    def download(self, spec: DatasetSpec, target: Path) -> None:
-        """Fetch the dataset named by the spec's `loader` and write it as a CSV."""
+    def download(self, spec: DatasetSpec, target: Path) -> Path:
+        """Fetch the dataset named by the spec's `loader`, write it as a CSV and return it."""
         loader = spec.require("loader")
         function = SKLEARN_LOADERS.get(loader)
         if function is None:
             raise ValueError(f"Unknown sklearn loader {loader!r}. Known: {sorted(SKLEARN_LOADERS)}")
-        function(target, spec.name)
+        return function(target, spec.name)
 
 
 class HuggingFaceProvider(Provider):
@@ -86,11 +88,15 @@ class HuggingFaceProvider(Provider):
     environment variable, which can come from `.env`.
     """
 
-    def download(self, spec: DatasetSpec, target: Path) -> None:
-        """Download every file of the dataset repo named by the spec's `repo_id`."""
+    def download(self, spec: DatasetSpec, target: Path) -> Path:
+        """Download every file of the dataset repo named by the spec's `repo_id`.
+
+        A repo is a folder of files with no single main one, so target is returned.
+        """
         from huggingface_hub import snapshot_download
 
         snapshot_download(repo_id=spec.require("repo_id"), repo_type="dataset", local_dir=target)
+        return target
 
 
 class KaggleProvider(Provider):
@@ -100,8 +106,11 @@ class KaggleProvider(Provider):
     environment variable, which can come from `.env`, or from `~/.kaggle/access_token`.
     """
 
-    def download(self, spec: DatasetSpec, target: Path) -> None:
-        """Download and unzip the dataset named by the spec's `dataset` ("owner/slug")."""
+    def download(self, spec: DatasetSpec, target: Path) -> Path:
+        """Download and unzip the dataset named by the spec's `dataset` ("owner/slug").
+
+        The zip can hold any number of files, so target is returned.
+        """
         dataset = spec.require("dataset")
 
         from kaggle.api.kaggle_api_extended import KaggleApi
@@ -118,6 +127,7 @@ class KaggleProvider(Provider):
                 "(copy .env.example), or run `kaggle auth login`."
             ) from error
         api.dataset_download_files(dataset, path=str(target), unzip=True)
+        return target
 
 
 # Provider key (the `provider` entry in the specs file) -> a function that builds one.

@@ -47,3 +47,25 @@ def test_the_shipped_specs_file_describes_california_housing() -> None:
 
     assert spec.provider == "sklearn"
     assert spec.require("loader") == "fetch_california_housing"
+    assert spec.target == "MedHouseVal"
+    assert spec.description
+
+
+def test_description_and_target_are_read_and_kept_out_of_the_options(tmp_path: Path) -> None:
+    path = write_specs(
+        tmp_path,
+        '[mine]\nprovider = "sklearn"\nloader = "x"\ndescription = "Some data."\ntarget = "y"\n',
+    )
+
+    spec = load_specs(path)["mine"]
+
+    assert spec.description == "Some data."
+    assert spec.target == "y"
+    assert spec.options == {"loader": "x"}
+
+
+def test_description_and_target_are_optional(tmp_path: Path) -> None:
+    spec = load_specs(write_specs(tmp_path, '[mine]\nprovider = "kaggle"\n'))["mine"]
+
+    assert spec.description == ""
+    assert spec.target is None
