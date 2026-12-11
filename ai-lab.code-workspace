@@ -11,6 +11,18 @@
 	    "foundations": true,
       "modelkit": true
     },
-    "git.openRepositoryInParentFolders": "always"
+    "git.openRepositoryInParentFolders": "always",
+    "files.associations": {
+      "LICENSE": "plaintext"
+    }
+  },
+  "extensions": {
+    "recommendations": [
+      "ms-python.python",
+      "davidanson.vscode-markdownlint",
+      "mermaidchart.vscode-mermaid-chart",
+      "ms-python.vscode-pylance",
+      "charliermarsh.ruff"
+    ]
   }
 }
