@@ -13,13 +13,8 @@ This project needs Python 3.13 or newer and [uv](https://docs.astral.sh/uv/).
 uv sync
 ```
 
-The library itself has no runtime dependencies. The only extra is the optional
-`data` group (scikit-learn), used by `scripts/download_data.py` to fetch the
-housing dataset:
-
-```bash
-uv sync --group data
-```
+The library has no runtime dependencies. The only packages installed are the
+development tools, mypy and pytest.
 
 ## Project layout
 
@@ -27,8 +22,7 @@ uv sync --group data
 foundations/
 ├── src/foundations/   the library
 ├── scripts/           programs to run
-├── tests/             one test file per module
-└── data/              downloaded datasets (not tracked by git)
+└── tests/             one test file per module
 ```
 
 The tests mirror the library: `tests/test_engine.py` tests `engine.py`, and so
@@ -84,11 +78,22 @@ through the drawings as well as the text.
 
 ### Train on real data
 
-Download the California housing dataset as a CSV, then train an MLP on it:
+The training script needs the California housing CSV, which this project does
+not download. The sibling `datafetch` project does. Fetch it once:
 
 ```bash
-uv run --group data python scripts/download_data.py
-uv run python scripts/train_housing.py --max-rows 0 --epochs 10
+cd ../datafetch
+uv run datafetch california_housing
+cd ../foundations
+```
+
+`datafetch` prints the path of the CSV it wrote. Pass that path to the script
+with `--csv`:
+
+```bash
+uv run python scripts/train_housing.py \
+  --csv ../datafetch/data/california_housing/california_housing.csv \
+  --max-rows 0 --epochs 10
 ```
 
 `--max-rows` defaults to 1000, which gives a quick run. `0` uses all 20,640

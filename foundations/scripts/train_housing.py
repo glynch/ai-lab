@@ -5,11 +5,16 @@ MLP, and train it with SGD while printing the loss each epoch. It uses only the 
 `Value` engine, so it is slow (about a millisecond per row). That is why `--max-rows`
 defaults to 1000, and why the tensor version comes next.
 
+The CSV is not part of this project. The sibling `datafetch` project downloads it, and
+this script is pointed at the file with `--csv`.
+
 Losses are on the standardised scale, where always predicting the mean scores about
 1.0. The final line converts the test loss back into dollars.
 
 Example:
-    uv run python scripts/train_housing.py --max-rows 0 --epochs 10
+    uv run python scripts/train_housing.py \
+        --csv ../datafetch/data/california_housing/california_housing.csv \
+        --max-rows 0 --epochs 10
 """
 
 import argparse
@@ -26,9 +31,6 @@ from foundations.optim import SGD
 from foundations.preprocessing import standardize
 from foundations.trainer import Trainer
 
-# `__file__` is this script's path. Going up two levels (scripts/ then the project
-# root) and into `data/` finds the CSV written by `download_data.py`.
-DEFAULT_CSV = Path(__file__).resolve().parent.parent / "data" / "california_housing.csv"
 TARGET_COLUMN = "MedHouseVal"
 DOLLARS_PER_UNIT = 100_000  # the target is in units of $100,000
 
@@ -62,9 +64,13 @@ def subsample(dataset: Dataset, max_rows: int, rng: random.Random) -> Dataset:
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    """Parse the command line."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--csv", type=Path, default=DEFAULT_CSV)
+    """Parse the command line.
+
+    `--csv` is required, so this project never has to know where another project keeps
+    its data. `datafetch` prints the path when it downloads a dataset.
+    """
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    parser.add_argument("--csv", type=Path, required=True, help="The housing CSV to train on.")
     parser.add_argument("--hidden", type=parse_hidden, default=[8, 8])
     parser.add_argument("--epochs", type=int, default=20)
     parser.add_argument("--batch-size", type=int, default=32)
