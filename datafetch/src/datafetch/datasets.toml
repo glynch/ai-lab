@@ -1,0 +1,10 @@
+# Known datasets. Each table is a dataset name. `provider` picks the class in
+# providers.py that fetches it, and every other key is passed to that provider.
+#
+# provider = "sklearn":      loader  = name of a loader in SKLEARN_LOADERS
+# provider = "huggingface":  repo_id = the dataset's repo id, such as "org/name"
+# provider = "kaggle":       dataset = the dataset's "owner/slug"
+
+[california_housing]
+provider = "sklearn"
+loader = "fetch_california_housing"
